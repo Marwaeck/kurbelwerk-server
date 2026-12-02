@@ -1,0 +1,8 @@
+.git
+.github
+data
+unraid
+__pycache__
+*.md
+fake_rider.py
+test_server.py

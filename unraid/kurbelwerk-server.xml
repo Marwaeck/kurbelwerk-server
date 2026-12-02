@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Kurbelwerk-Server</Name>
+  <Repository>ghcr.io/marwaeck/kurbelwerk-server:latest</Repository>
+  <Registry>https://github.com/Marwaeck/kurbelwerk-server/pkgs/container/kurbelwerk-server</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Marwaeck/kurbelwerk-server/issues</Support>
+  <Project>https://github.com/Marwaeck/kurbelwerk-server</Project>
+  <Overview>Kurbelwerk-Server – gemeinsam auf dem Rollentrainer fahren: Wer in Kurbelwerk dieselbe Strecke fährt, sieht die anderen in der 3D-Welt. Dazu Gruppenfahrten mit gemeinsamem Start und Bestenlisten für die Anstiege. Ohne Anmeldung, für dich und Leute, denen du vertraust (z. B. über Tailscale). Die Bestenlisten liegen als SQLite-Datei im AppData-Ordner.</Overview>
+  <Category>GameServers: Other:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/api/health</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Marwaeck/kurbelwerk-server/main/unraid/kurbelwerk-server.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Marwaeck/kurbelwerk-server/main/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Port" Target="8080" Default="8095" Mode="tcp" Description="Port für Kurbelwerk auf dem Unraid-Server (8080 ist oft schon belegt). In Kurbelwerk als Server „UNRAID-IP:8095“ eintragen." Type="Port" Display="always" Required="true" Mask="false">8095</Config>
+  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/kurbelwerk/data" Mode="rw" Description="Hier liegen die Bestenlisten (kurbelwerk.db). In das Backup aufnehmen." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/kurbelwerk/data</Config>
+</Container>

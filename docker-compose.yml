@@ -1,0 +1,14 @@
+# Kurbelwerk-Server mit dem fertigen Image starten:
+#   docker compose up -d
+# Die Bestenlisten liegen im Ordner ./data neben dieser Datei.
+# Selbst bauen statt herunterladen: "image" durch "build: ." ersetzen.
+name: kurbelwerk
+services:
+  kurbelwerk:
+    image: ghcr.io/marwaeck/kurbelwerk-server:latest
+    container_name: kurbelwerk-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
