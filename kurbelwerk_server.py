@@ -25,7 +25,10 @@ from urllib.parse import parse_qs, urlparse
 # 1: Fahrten und Bestenlisten · 2: Freunde online (/api/hello) · 3: Icon, Version in /api/hello
 # 4: Gruppenfahrten (/api/group/…, Einladungen in /api/hello)
 # 5: Sprints und Etappen (kurze Zeiten ab 1 s; Etappen „seg:…“ nicht in /api/routes ohne prefix)
-VERSION = 5
+# 6: Aktivitäten (öffentliche Fahrten: /api/activity, /api/activity/delete, /api/activities),
+#    Platzierungen eines Fahrers (/api/rider/boards)
+VERSION = 6
+MAX_ACTIVITIES = 200      # je Abfrage höchstens
 GONE_AFTER = 8.0          # s ohne Meldung: Fahrer gilt als weg
 PRESENT_GONE = 15.0       # s ohne Lebenszeichen: Fahrer gilt als offline
 MAX_BODY = 16 * 1024      # Bytes je Anfrage
@@ -66,6 +69,14 @@ def init_db():
             avg_power REAL, wkg REAL, length_m REAL, ascent_m REAL,
             at REAL NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS results_route ON results(route, seconds)")
+        # Aktivitäten: die Fahrten, die ein Fahrer öffentlich gemacht hat (je Fahrer und Fahrt eine Zeile)
+        con.execute("""CREATE TABLE IF NOT EXISTS activities (
+            rider TEXT NOT NULL, ride TEXT NOT NULL, name TEXT NOT NULL,
+            title TEXT NOT NULL, route_name TEXT NOT NULL, sport TEXT NOT NULL,
+            start REAL NOT NULL, duration REAL, distance REAL, ascent REAL,
+            avg_power REAL, np REAL, wkg REAL, kj REAL, avg_cadence REAL,
+            at REAL NOT NULL, PRIMARY KEY (rider, ride))""")
+        con.execute("CREATE INDEX IF NOT EXISTS activities_start ON activities(start)")
 
 
 # ─── Hilfen ──────────────────────────────────────────────────────────
@@ -149,6 +160,12 @@ def public(r, now):
     }
 
 
+def activity_public(r):
+    return {"rider": r["rider"], "ride": r["ride"], "name": r["name"], "title": r["title"], "routeName": r["route_name"],
+            "sport": r["sport"], "start": r["start"], "duration": r["duration"], "distance": r["distance"], "ascent": r["ascent"],
+            "avgPower": r["avg_power"], "np": r["np"], "wkg": r["wkg"], "kj": r["kj"], "avgCadence": r["avg_cadence"]}
+
+
 def leaderboard(route, week=None, limit=20):
     """Bestzeit je Fahrer (schnellste Fahrt zählt), sortiert."""
     q = "SELECT rider, name, MIN(seconds) AS seconds, avg_power, wkg, at, route_name FROM results WHERE route = ?"
@@ -162,6 +179,24 @@ def leaderboard(route, week=None, limit=20):
         rows = con.execute(q, args).fetchall()
     return [{"rank": i + 1, "rider": r["rider"], "name": r["name"], "seconds": r["seconds"], "avgPower": r["avg_power"],
              "wkg": r["wkg"], "at": r["at"], "routeName": r["route_name"]} for i, r in enumerate(rows)]
+
+
+def rider_boards(rider):
+    """Alle Bestenlisten, auf denen ein Fahrer steht: Platz, Teilnehmer, seine Zeit und die Bestzeit."""
+    out = []
+    with db_lock, db() as con:
+        routes = [r["route"] for r in con.execute(
+            "SELECT route, MAX(at) AS last FROM results WHERE rider = ? AND substr(route, 1, 4) != 'seg:' GROUP BY route ORDER BY last DESC LIMIT 200",
+            [rider]).fetchall()]
+        for route in routes:
+            rows = con.execute("SELECT rider, MIN(seconds) AS seconds, route_name FROM results WHERE route = ? GROUP BY rider ORDER BY seconds ASC",
+                               [route]).fetchall()
+            for i, r in enumerate(rows):
+                if r["rider"] == rider:
+                    out.append({"route": route, "routeName": r["route_name"], "rank": i + 1, "riders": len(rows),
+                                "seconds": r["seconds"], "best": rows[0]["seconds"]})
+                    break
+    return out
 
 
 # ─── HTTP ────────────────────────────────────────────────────────────
@@ -227,6 +262,19 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 lst = groups_list(now)
             return self.send_json({"groups": lst})
+        if u.path == "/api/activities":
+            # die öffentlichen Fahrten aller, neueste zuerst (?limit=n, ?before=<start> zum Weiterblättern)
+            limit = int(num((qs.get("limit") or [50])[0], 1, MAX_ACTIVITIES, 50))
+            q, args = "SELECT * FROM activities", []
+            before = qs.get("before")
+            if before:
+                q += " WHERE start < ?"
+                args.append(num(before[0], 0, 1e12))
+            q += " ORDER BY start DESC LIMIT ?"
+            args.append(limit)
+            with db_lock, db() as con:
+                rows = con.execute(q, args).fetchall()
+            return self.send_json({"activities": [activity_public(r) for r in rows]})
         if u.path == "/api/leaderboard":
             route = text((qs.get("route") or [""])[0], 200)
             if not route:
@@ -234,6 +282,11 @@ class Handler(BaseHTTPRequestHandler):
             week = qs.get("week")
             wk = int(num(week[0], 0, 10**7)) if week else None
             return self.send_json({"route": route, "week": wk, "rows": leaderboard(route, wk, int(num((qs.get("limit") or [20])[0], 1, 100, 20)))})
+        if u.path == "/api/rider/boards":
+            rider = text((qs.get("rider") or [""])[0], 40)
+            if len(rider) < 8:
+                return self.send_json({"error": "rider"}, 400)
+            return self.send_json({"rider": rider, "boards": rider_boards(rider)})
         if u.path == "/api/routes":
             # Anstiege mit Zeiten (für die Auswahl der Bestenlisten)
             # ?prefix=climb:Name: nur die Varianten eines Anstiegs, ?week=n nur Zeiten dieser Woche
@@ -351,6 +404,30 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 riders.pop(rid, None)
             return self.send_json({"ok": True})
+
+        if u.path == "/api/activity":
+            # eine Fahrt öffentlich machen (oder ihre Werte erneuern): je Fahrer und Fahrt-id eine Zeile
+            ride = text(body.get("ride"), 40)
+            if len(ride) < 8:
+                return self.send_json({"error": "fahrt"}, 400)
+            name = text(body.get("name"), 24) or "Fahrer"
+            row = (rid, ride, name, text(body.get("title"), 80) or "Fahrt", text(body.get("routeName"), 80),
+                   text(body.get("sport"), 20), num(body.get("start"), 0, 1e12, now), num(body.get("duration"), 0, 86400 * 2),
+                   num(body.get("distance"), 0, 1e7), num(body.get("ascent"), 0, 1e5), num(body.get("avgPower"), 0, 3000),
+                   num(body.get("np"), 0, 3000), num(body.get("wkg"), 0, 30), num(body.get("kj"), 0, 1e5),
+                   num(body.get("avgCadence"), 0, 250), now)
+            with db_lock, db() as con:
+                con.execute("""INSERT OR REPLACE INTO activities (rider, ride, name, title, route_name, sport, start, duration, distance,
+                               ascent, avg_power, np, wkg, kj, avg_cadence, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", row)
+                con.execute("UPDATE activities SET name = ? WHERE rider = ?", (name, rid))  # Umbenennen gilt für alle
+            return self.send_json({"ok": True})
+
+        if u.path == "/api/activity/delete":
+            # wieder privat: die Fahrt verschwindet vom Server
+            ride = text(body.get("ride"), 40)
+            with db_lock, db() as con:
+                n = con.execute("DELETE FROM activities WHERE rider = ? AND ride = ?", (rid, ride)).rowcount
+            return self.send_json({"ok": True, "deleted": n})
 
         if u.path == "/api/result":
             route = text(body.get("route"), 200)

@@ -57,6 +57,13 @@ try:
     st, rt = call("/api/routes"); assert "seg:climb:Alpe:5000#2" not in [x["route"] for x in rt["routes"]], rt
     assert "sprint:Welt:Kirchheim" in [x["route"] for x in rt["routes"]], rt
     st, rt = call("/api/routes?prefix=seg:climb:Alpe:"); assert [x["route"] for x in rt["routes"]] == ["seg:climb:Alpe:5000#2"], rt
+    # Version 6: Platzierungen eines Fahrers (ohne Etappen)
+    st, mb = call("/api/rider/boards?rider=bbbbbbbb-2"); assert st == 200, mb
+    assert [(x["route"], x["rank"], x["riders"], x["seconds"], x["best"]) for x in mb["boards"]] == [("climb:Alpe:5000", 2, 2, 1400, 1300)], mb
+    st, mb = call("/api/rider/boards?rider=aaaaaaaa-1")
+    assert sorted(x["route"] for x in mb["boards"]) == ["climb:Alpe:5000", "climb:Other:900", "sprint:Welt:Kirchheim"], mb
+    assert all(x["rank"] == 1 for x in mb["boards"]), mb
+    st, mb = call("/api/rider/boards?rider=kurz"); assert st == 400
     # Anwesenheit: online ohne Fahrt, Fahrt wird mitgeliefert, bye meldet ab
     st, r = call("/api/hello", {"id": "dddddddd-4", "name": "Dora"}); assert st == 200, r
     names = {f["name"]: f for f in r["friends"]}
@@ -69,7 +76,7 @@ try:
     call("/api/bye", {"id": "dddddddd-4"})
     st, r = call("/api/hello", {"id": "eeeeeeee-5", "name": "Emil"})
     assert "Dora" not in {f["name"] for f in r["friends"]}, r
-    st, h = call("/api/health"); assert h["version"] == 5 and h["online"] >= 3, h
+    st, h = call("/api/health"); assert h["version"] == 6 and h["online"] >= 3, h
     # Gruppenfahrten: anlegen, beitreten, verlassen, abfragen
     st, r = call("/api/group/create", {"id": "eeeeeeee-5", "name": "Emil", "route": "track:Oval", "routeName": "Oval", "startIn": 120})
     assert st == 200 and r["group"]["hostName"] == "Emil" and 118 < r["group"]["startIn"] <= 120, r
@@ -79,7 +86,7 @@ try:
     assert st == 200 and [m["name"] for m in r["group"]["members"]] == ["Emil", "Fritz"], r
     st, r = call("/api/group/join", {"id": "ffffffff-6", "name": "Fritz", "group": "gibtsnicht"}); assert st == 404, r
     st, r = call("/api/hello", {"id": "ffffffff-6", "name": "Fritz"})
-    assert r["version"] == 5 and [g["id"] for g in r["groups"]] == [gid], r
+    assert r["version"] == 6 and [g["id"] for g in r["groups"]] == [gid], r
     st, r = call("/api/groups"); assert len(r["groups"]) == 1 and len(r["groups"][0]["members"]) == 2, r
     # Startzeit wird begrenzt (30 s bis 10 min); eine neue Gruppe verlässt die alte
     st, r = call("/api/group/create", {"id": "ffffffff-6", "name": "Fritz", "route": "free", "startIn": 5000})
@@ -91,6 +98,19 @@ try:
     st, r = call("/api/groups"); assert [(g["hostName"], len(g["members"])) for g in r["groups"]] == [("Fritz", 1)], r
     call("/api/bye", {"id": "ffffffff-6"})
     st, r = call("/api/groups"); assert r["groups"] == [], r
+    # Aktivitäten (Version 6): öffentlich machen, erneuern, alle sehen, wieder privat
+    act = lambda who, ride, start, **kw: call("/api/activity", {**dict(id=who, name="Anna", ride=ride, title="Fjordufer", routeName="Fjordufer",
+                                                                      sport="bike", start=start, duration=3600, distance=30000, avgPower=200), **kw})
+    st, r = act("aaaaaaaa-1", "ride-0001", 1000); assert st == 200 and r["ok"], r
+    st, r = act("aaaaaaaa-1", "ride-0002", 3000); assert st == 200
+    st, r = act("bbbbbbbb-2", "ride-0001", 2000, name="Ben"); assert st == 200
+    st, r = act("aaaaaaaa-1", "ride-0001", 1000, avgPower=210); assert st == 200  # dieselbe Fahrt: ersetzt
+    st, r = call("/api/activity", dict(id="aaaaaaaa-1", ride="x")); assert st == 400, r
+    st, r = call("/api/activities"); assert [(a["name"], a["start"]) for a in r["activities"]] == [("Anna", 3000), ("Ben", 2000), ("Anna", 1000)], r
+    assert r["activities"][2]["avgPower"] == 210, r
+    st, r = call("/api/activities?limit=1&before=3000"); assert [a["name"] for a in r["activities"]] == ["Ben"], r
+    st, r = call("/api/activity/delete", dict(id="aaaaaaaa-1", ride="ride-0002")); assert r["deleted"] == 1, r
+    st, r = call("/api/activities"); assert len(r["activities"]) == 2, r
     with urllib.request.urlopen(base + "/icon.png", timeout=3) as r:
         assert r.status == 200 and r.headers["Content-Type"] == "image/png" and r.read(4) == b"\x89PNG"
     print("Server-Test: alles in Ordnung")

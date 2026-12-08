@@ -17,10 +17,16 @@ Pi, in Docker. Kurbelwerk verbindet sich damit für drei Dinge:
    der Strecken, die Sprints und Ortsschild-Sprints und die Etappenzeiten der Anstiege. Die App
    schickt dabei jede eigene Bestzeit, die der Server noch nicht hat, auch ältere, die du vor dem
    Einschalten von Online gefahren bist (diese Zeilen zeigen keine Leistung).
+4. **Aktivitäten** (ab Server-Version 6): Nach jeder Fahrt wählst du in Kurbelwerk „Öffentlich“
+   (vorgewählt) oder „Privat“. Öffentliche Fahrten sehen alle auf diesem Server unter Community ›
+   Aktivitäten (Titel, Zeit, Strecke, Leistung, W/kg, kJ). Stellst du eine Fahrt im Verlauf auf
+   Privat, verschwindet sie wieder vom Server. Fahrten von vor dieser Version bleiben privat.
+   Ebenfalls ab Version 6: `GET /api/rider/boards?rider=…` liefert alle Bestenlisten eines Fahrers mit
+   Platz und Rückstand (für die Seite Community › Bestenlisten).
 
 **Was der Server erfährt:** deinen Namen, dein Aussehen (Trikot, Rad …), welche Strecke du
 fährst, deine Position, Leistung, Trittfrequenz, W/kg, am Gipfel deine Zeit und deine Bestzeiten
-(Anstiege, Bergwertungen, Sprints, Etappen). **Nicht** auf den
+(Anstiege, Bergwertungen, Sprints, Etappen) und die Werte der Fahrten, die du öffentlich machst. **Nicht** auf den
 Server kommen deine Einstellungen, FTP, dein Gewicht, Trainings und dein Verlauf. Das bleibt auf
 deinem Computer. Die Bestenlisten liegen in `data/kurbelwerk.db (bzw. im gemounteten Ordner `/data`)`.
 
