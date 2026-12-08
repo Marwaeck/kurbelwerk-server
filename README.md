@@ -23,6 +23,9 @@ Pi, in Docker. Kurbelwerk verbindet sich damit für drei Dinge:
    Privat, verschwindet sie wieder vom Server. Fahrten von vor dieser Version bleiben privat.
    Ebenfalls ab Version 6: `GET /api/rider/boards?rider=…` liefert alle Bestenlisten eines Fahrers mit
    Platz und Rückstand (für die Seite Community › Bestenlisten).
+5. **Leerfahrten bereinigen** (ab Server-Version 7): `POST /api/result/delete` nimmt eigene Zeiten
+   von den Bestenlisten, die aus Testfahrten ohne echte Leistung vom Trainer stammen
+   (Kurbelwerk › Einstellungen › Allgemein › Leerfahrten bereinigen).
 
 **Was der Server erfährt:** deinen Namen, dein Aussehen (Trikot, Rad …), welche Strecke du
 fährst, deine Position, Leistung, Trittfrequenz, W/kg, am Gipfel deine Zeit und deine Bestzeiten

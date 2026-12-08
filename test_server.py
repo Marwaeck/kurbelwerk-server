@@ -64,6 +64,13 @@ try:
     assert sorted(x["route"] for x in mb["boards"]) == ["climb:Alpe:5000", "climb:Other:900", "sprint:Welt:Kirchheim"], mb
     assert all(x["rank"] == 1 for x in mb["boards"]), mb
     st, mb = call("/api/rider/boards?rider=kurz"); assert st == 400
+    # eigene Zeiten löschen (Leerfahrten): nur die des Fahrers, Etappen über prefix
+    call("/api/result", dict(b, route="sprint:Welt:Kirchheim", routeName="Sprint Kirchheim", seconds=11.0))
+    st, r = call("/api/result/delete", {"id": "aaaaaaaa-1", "routes": ["sprint:Welt:Kirchheim"], "prefixes": ["seg:climb:Alpe:5000#", "climb:"]})
+    assert st == 200 and r["deleted"] == 2, r
+    st, lb = call("/api/leaderboard?route=sprint:Welt:Kirchheim"); assert [x["name"] for x in lb["rows"]] == ["Ben"], lb
+    st, rt = call("/api/routes?prefix=seg:climb:Alpe:"); assert rt["routes"] == [], rt
+    st, lb = call("/api/leaderboard?route=climb:Alpe:5000"); assert len(lb["rows"]) == 2, lb
     # Anwesenheit: online ohne Fahrt, Fahrt wird mitgeliefert, bye meldet ab
     st, r = call("/api/hello", {"id": "dddddddd-4", "name": "Dora"}); assert st == 200, r
     names = {f["name"]: f for f in r["friends"]}
@@ -76,7 +83,7 @@ try:
     call("/api/bye", {"id": "dddddddd-4"})
     st, r = call("/api/hello", {"id": "eeeeeeee-5", "name": "Emil"})
     assert "Dora" not in {f["name"] for f in r["friends"]}, r
-    st, h = call("/api/health"); assert h["version"] == 6 and h["online"] >= 3, h
+    st, h = call("/api/health"); assert h["version"] == 7 and h["online"] >= 3, h
     # Gruppenfahrten: anlegen, beitreten, verlassen, abfragen
     st, r = call("/api/group/create", {"id": "eeeeeeee-5", "name": "Emil", "route": "track:Oval", "routeName": "Oval", "startIn": 120})
     assert st == 200 and r["group"]["hostName"] == "Emil" and 118 < r["group"]["startIn"] <= 120, r
@@ -86,7 +93,7 @@ try:
     assert st == 200 and [m["name"] for m in r["group"]["members"]] == ["Emil", "Fritz"], r
     st, r = call("/api/group/join", {"id": "ffffffff-6", "name": "Fritz", "group": "gibtsnicht"}); assert st == 404, r
     st, r = call("/api/hello", {"id": "ffffffff-6", "name": "Fritz"})
-    assert r["version"] == 6 and [g["id"] for g in r["groups"]] == [gid], r
+    assert r["version"] == 7 and [g["id"] for g in r["groups"]] == [gid], r
     st, r = call("/api/groups"); assert len(r["groups"]) == 1 and len(r["groups"][0]["members"]) == 2, r
     # Startzeit wird begrenzt (30 s bis 10 min); eine neue Gruppe verlässt die alte
     st, r = call("/api/group/create", {"id": "ffffffff-6", "name": "Fritz", "route": "free", "startIn": 5000})

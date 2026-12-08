@@ -27,7 +27,8 @@ from urllib.parse import parse_qs, urlparse
 # 5: Sprints und Etappen (kurze Zeiten ab 1 s; Etappen „seg:…“ nicht in /api/routes ohne prefix)
 # 6: Aktivitäten (öffentliche Fahrten: /api/activity, /api/activity/delete, /api/activities),
 #    Platzierungen eines Fahrers (/api/rider/boards)
-VERSION = 6
+# 7: eigene Zeiten löschen (/api/result/delete; Leerfahrten ohne echte Leistung)
+VERSION = 7
 MAX_ACTIVITIES = 200      # je Abfrage höchstens
 GONE_AFTER = 8.0          # s ohne Meldung: Fahrer gilt als weg
 PRESENT_GONE = 15.0       # s ohne Lebenszeichen: Fahrer gilt als offline
@@ -427,6 +428,21 @@ class Handler(BaseHTTPRequestHandler):
             ride = text(body.get("ride"), 40)
             with db_lock, db() as con:
                 n = con.execute("DELETE FROM activities WHERE rider = ? AND ride = ?", (rid, ride)).rowcount
+            return self.send_json({"ok": True, "deleted": n})
+
+        if u.path == "/api/result/delete":
+            # eigene Zeiten zurückziehen (Leerfahrten ohne echte Leistung): ganze Bestenlisten
+            # („routes“) und Etappenzeiten („prefixes“, nur „seg:…“)
+            routes = [text(r, 200) for r in (body.get("routes") or [])[:200] if isinstance(r, str)]
+            prefixes = [text(p, 200) for p in (body.get("prefixes") or [])[:200] if isinstance(p, str)]
+            prefixes = [p for p in prefixes if p.startswith("seg:") and len(p) > 6]
+            n = 0
+            with db_lock, db() as con:
+                for r in routes:
+                    if r:
+                        n += con.execute("DELETE FROM results WHERE rider = ? AND route = ?", (rid, r)).rowcount
+                for p in prefixes:
+                    n += con.execute("DELETE FROM results WHERE rider = ? AND substr(route, 1, ?) = ?", (rid, len(p), p)).rowcount
             return self.send_json({"ok": True, "deleted": n})
 
         if u.path == "/api/result":
