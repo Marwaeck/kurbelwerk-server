@@ -24,7 +24,8 @@ from urllib.parse import parse_qs, urlparse
 # Version des Servers; die App zeigt sie an und weist auf eine neuere hin (Online.ServerLatest).
 # 1: Fahrten und Bestenlisten · 2: Freunde online (/api/hello) · 3: Icon, Version in /api/hello
 # 4: Gruppenfahrten (/api/group/…, Einladungen in /api/hello)
-VERSION = 4
+# 5: Sprints und Etappen (kurze Zeiten ab 1 s; Etappen „seg:…“ nicht in /api/routes ohne prefix)
+VERSION = 5
 GONE_AFTER = 8.0          # s ohne Meldung: Fahrer gilt als weg
 PRESENT_GONE = 15.0       # s ohne Lebenszeichen: Fahrer gilt als offline
 MAX_BODY = 16 * 1024      # Bytes je Anfrage
@@ -242,6 +243,8 @@ class Handler(BaseHTTPRequestHandler):
             if prefix:
                 q += " AND substr(route, 1, ?) = ?"
                 args += [len(prefix), prefix]
+            else:
+                q += " AND substr(route, 1, 4) != 'seg:'"  # Etappen nur mit prefix=seg:…
             if week:
                 q += " AND week = ?"
                 args.append(int(num(week[0], 0, 10**7)))
@@ -352,7 +355,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/result":
             route = text(body.get("route"), 200)
             seconds = num(body.get("seconds"), 0, 86400 * 2)
-            if not route or seconds < 30:
+            # Anstiege ab 30 s; Sprints („sprint:…“) und Etappen („seg:…“) sind kürzer
+            short = route.startswith("sprint:") or route.startswith("seg:")
+            if not route or seconds < (1 if short else 30):
                 return self.send_json({"error": "ergebnis"}, 400)
             week = body.get("week")
             wk = int(num(week, 0, 10**7)) if week is not None else None

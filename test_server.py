@@ -50,6 +50,13 @@ try:
     # Umbenennen gilt für alle Zeiten
     call("/api/result", dict(a, name="Anna B.", seconds=2000, week=47))
     st, lb = call("/api/leaderboard?route=climb:Alpe:5000"); assert lb["rows"][0]["name"] == "Anna B.", lb
+    # Version 5: Sprints und Etappen mit kurzen Zeiten; Etappen nicht in der Liste ohne prefix
+    st, r = call("/api/result", dict(a, route="sprint:Welt:Kirchheim", routeName="Sprint Kirchheim", seconds=12.4)); assert st == 200 and r["rank"] == 1, r
+    st, r = call("/api/result", dict(a, route="seg:climb:Alpe:5000#2", routeName="Alpe · Etappe 2", seconds=95)); assert st == 200, r
+    st, r = call("/api/result", dict(a, route="sprint:Welt:Kirchheim", seconds=0.5)); assert st == 400
+    st, rt = call("/api/routes"); assert "seg:climb:Alpe:5000#2" not in [x["route"] for x in rt["routes"]], rt
+    assert "sprint:Welt:Kirchheim" in [x["route"] for x in rt["routes"]], rt
+    st, rt = call("/api/routes?prefix=seg:climb:Alpe:"); assert [x["route"] for x in rt["routes"]] == ["seg:climb:Alpe:5000#2"], rt
     # Anwesenheit: online ohne Fahrt, Fahrt wird mitgeliefert, bye meldet ab
     st, r = call("/api/hello", {"id": "dddddddd-4", "name": "Dora"}); assert st == 200, r
     names = {f["name"]: f for f in r["friends"]}
@@ -62,7 +69,7 @@ try:
     call("/api/bye", {"id": "dddddddd-4"})
     st, r = call("/api/hello", {"id": "eeeeeeee-5", "name": "Emil"})
     assert "Dora" not in {f["name"] for f in r["friends"]}, r
-    st, h = call("/api/health"); assert h["version"] == 4 and h["online"] >= 3, h
+    st, h = call("/api/health"); assert h["version"] == 5 and h["online"] >= 3, h
     # Gruppenfahrten: anlegen, beitreten, verlassen, abfragen
     st, r = call("/api/group/create", {"id": "eeeeeeee-5", "name": "Emil", "route": "track:Oval", "routeName": "Oval", "startIn": 120})
     assert st == 200 and r["group"]["hostName"] == "Emil" and 118 < r["group"]["startIn"] <= 120, r
@@ -72,7 +79,7 @@ try:
     assert st == 200 and [m["name"] for m in r["group"]["members"]] == ["Emil", "Fritz"], r
     st, r = call("/api/group/join", {"id": "ffffffff-6", "name": "Fritz", "group": "gibtsnicht"}); assert st == 404, r
     st, r = call("/api/hello", {"id": "ffffffff-6", "name": "Fritz"})
-    assert r["version"] == 4 and [g["id"] for g in r["groups"]] == [gid], r
+    assert r["version"] == 5 and [g["id"] for g in r["groups"]] == [gid], r
     st, r = call("/api/groups"); assert len(r["groups"]) == 1 and len(r["groups"][0]["members"]) == 2, r
     # Startzeit wird begrenzt (30 s bis 10 min); eine neue Gruppe verlässt die alte
     st, r = call("/api/group/create", {"id": "ffffffff-6", "name": "Fritz", "route": "free", "startIn": 5000})

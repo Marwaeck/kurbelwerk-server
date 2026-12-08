@@ -13,10 +13,14 @@ Pi, in Docker. Kurbelwerk verbindet sich damit für drei Dinge:
    ein, die Freunde treten bei, alle stehen am Start und fahren nach demselben Countdown los.
 3. **Bestenlisten**: Wer einen Anstieg bis zum Gipfel fährt (Berg der Woche oder einen auf der
    Seite „Klettern“), meldet seine Zeit. Es zählt die beste Zeit je Fahrer. Der Berg der Woche hat
-   zusätzlich eine eigene Wochen-Bestenliste.
+   zusätzlich eine eigene Wochen-Bestenliste. Ab Server-Version 5 kommen dazu die Bergwertungen
+   der Strecken, die Sprints und Ortsschild-Sprints und die Etappenzeiten der Anstiege. Die App
+   schickt dabei jede eigene Bestzeit, die der Server noch nicht hat, auch ältere, die du vor dem
+   Einschalten von Online gefahren bist (diese Zeilen zeigen keine Leistung).
 
 **Was der Server erfährt:** deinen Namen, dein Aussehen (Trikot, Rad …), welche Strecke du
-fährst, deine Position, Leistung, Trittfrequenz, W/kg und am Gipfel deine Zeit. **Nicht** auf den
+fährst, deine Position, Leistung, Trittfrequenz, W/kg, am Gipfel deine Zeit und deine Bestzeiten
+(Anstiege, Bergwertungen, Sprints, Etappen). **Nicht** auf den
 Server kommen deine Einstellungen, FTP, dein Gewicht, Trainings und dein Verlauf. Das bleibt auf
 deinem Computer. Die Bestenlisten liegen in `data/kurbelwerk.db (bzw. im gemounteten Ordner `/data`)`.
 
@@ -170,7 +174,9 @@ der neue Name auch für deine alten Zeiten.
   - **Jetzt unterwegs**: wer gerade fährt und wo. Mit **Mitfahren** startest du dieselbe Strecke.
     Am Berg fährst du dabei die Länge, die du selbst eingestellt hast (Gipfelstück oder ganz).
   - **Berg der Woche**: die Bestenliste dieser Woche.
-  - **Alle Bestenlisten**: jeder Anstieg, auf dem schon jemand oben angekommen ist.
+  - **Alle Bestenlisten**: jeder Anstieg, jede Bergwertung und jeder Sprint, für den jemand
+    eine Zeit hat (Sprints mit Zehntelsekunden). Etappenzeiten liegen auf dem Server
+    (`/api/routes?prefix=seg:`), erscheinen hier aber nicht als eigene Liste.
 - **In der Fahrt** erscheinen die anderen wie Bots, in der Fahrerliste aber mit **Online**
   markiert. „Anna fährt mit“ und „Anna hat die Fahrt verlassen“ werden kurz eingeblendet.
   Bots kannst du zusätzlich mitnehmen oder auf 0 stellen.
